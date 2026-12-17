@@ -1,0 +1,33 @@
+name: Night Audit CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The secrets context is not available in a step's `if`, so expose only whether it is set.
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history: SonarQube needs it for new-code detection
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[tests]"
+      - run: python -m pip install pytest pytest-cov
+      - run: python -m pytest --cov=src --cov-report=term --cov-report=xml:coverage.xml
+      - name: SonarQube Cloud scan
+        if: env.HAS_SONAR_TOKEN == 'true'
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
